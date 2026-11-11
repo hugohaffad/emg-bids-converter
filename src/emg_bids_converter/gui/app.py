@@ -1,6 +1,6 @@
 """Entry point of the emg-bids-gui command"""
 
-from .home import Home
+from emg_bids_converter.gui.home import Home
 
 
 def main() -> None:
