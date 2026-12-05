@@ -9,19 +9,39 @@ from .sidecars import Sidecar
 
 @dataclass(frozen=True, eq=False, repr=False)
 class Recording:
-    """One EMG recording: its signal and every file describing it."""
-    signal: np.ndarray
+    """One EMG recording: its signals and every file describing it.
+
+    signals holds one 1-D array per channel, in the order of channels.tsv, so that each channel keeps its
+    own sampling frequency: its channels.tsv sampling_frequency, or else the SamplingFrequency of *_emg.json
+    (e.g. a torque recorded at 500 Hz next to EMG at 2000 Hz). All channels cover the same duration.
+    """
+    signals: list[np.ndarray]
     channels: list[Channel]
     electrodes: list[Electrode]
     coordinate_systems: dict[str, CoordinateSystem]
     metadata: Sidecar
 
+    def sampling_frequency(self, index: int) -> float:
+        """Return the sampling frequency of the channel at index, in Hz"""
+        channel_frequency = self.channels[index].sampling_frequency
+        return channel_frequency if channel_frequency is not None else self.metadata.SamplingFrequency
+
     def __post_init__(self) -> None:
-        # Signal convention: (n_channels, n_samples), one row per channels.tsv row
-        if self.signal.ndim != 2:
-            raise ValueError(f"signal must be 2-D (n_channels, n_samples), got {self.signal.ndim}-D")
-        if self.signal.shape[0] != len(self.channels):
-            raise ValueError(f"signal has {self.signal.shape[0]} rows but {len(self.channels)} channels")
+        if len(self.signals) != len(self.channels):
+            raise ValueError(f"{len(self.signals)} signals for {len(self.channels)} channels")
+        for index, signal in enumerate(self.signals):
+            if signal.ndim != 1:
+                raise ValueError(f"signal of channel {self.channels[index].name__channels!r} must be 1-D, "
+                                 f"got {signal.ndim}-D")
+        # Every channel covers the duration of the first one, to within one of its own samples
+        duration = len(self.signals[0]) / self.sampling_frequency(0) if self.signals else 0.0
+        for index, signal in enumerate(self.signals):
+            expected = duration * self.sampling_frequency(index)
+            if abs(len(signal) - expected) >= 1:
+                raise ValueError(
+                    f"channel {self.channels[index].name__channels!r} has {len(signal)} samples at "
+                    f"{self.sampling_frequency(index)} Hz, the recording lasts {duration} s"
+                )
 
         # rules.tabular_data.emg.EMGChannels: index_columns [name]
         seen_channels = set()

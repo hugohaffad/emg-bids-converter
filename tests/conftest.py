@@ -14,19 +14,25 @@ from emg_bids_converter.models.emg.sidecars import Sidecar
 
 @pytest.fixture
 def synthetic_recording():
-    """Return a function building a synthetic recording with one EMG channel per group"""
+    """Return a function building a synthetic recording with one EMG channel per group and, if aux_frequency
+    is given, an auxiliary channel (torque, in V) sampled at that frequency"""
     def build(task: str = "mvc", sampling_frequency: float = 2048.0, n_samples: int = 4096,
-              groups: tuple[str, ...] = ("IN1", "IN2")) -> Recording:
+              groups: tuple[str, ...] = ("IN1", "IN2"), aux_frequency: float | None = None) -> Recording:
+        rng = np.random.default_rng(0)
         channels = [Channel(name__channels=str(i), type__channels="EMG", units="mV", group__emg=group)
                     for i, group in enumerate(groups, start=1)]
+        signals = [rng.standard_normal(n_samples) for _ in groups]
+        if aux_frequency is not None:
+            channels.append(Channel(name__channels=str(len(groups) + 1), type__channels="MISC", units="V",
+                                    description="torque", sampling_frequency=aux_frequency, group__emg="AUX1"))
+            signals.append(rng.uniform(0, 2.5, round(n_samples / sampling_frequency * aux_frequency)))
         metadata = Sidecar(
             EMGPlacementScheme="Other", EMGPlacementSchemeDescription="Synthetic test recording",
             EMGReference="Not specified (end-to-end test)", SamplingFrequency=sampling_frequency,
             PowerLineFrequency=50.0, RecordingType="continuous", SoftwareFilters="n/a", TaskName=task,
             EMGChannelCount=len(groups),
         )
-        signal = np.random.default_rng(0).standard_normal((len(groups), n_samples))
-        return Recording(signal=signal, channels=channels, electrodes=[], coordinate_systems={}, metadata=metadata)
+        return Recording(signals=signals, channels=channels, electrodes=[], coordinate_systems={}, metadata=metadata)
     return build
 
 
