@@ -8,8 +8,9 @@ from ..bidsignore import add_to_bidsignore
 from ..dataset import participants_with, write_participants
 from .naming import DATATYPE, build_directory, build_filename
 
-# Ultrasound is not a BIDS datatype: bids-validator skips its directories (gitignore-style pattern)
-IGNORED = f"**/{DATATYPE}/"
+# Ultrasound is not a BIDS datatype: bids-validator skips its directories (gitignore-style pattern). No trailing
+# slash: the validator tests a directory by its path without one ("sub-01/us"), which "us/" would not match
+IGNORED = f"sub-*/**/{DATATYPE}"
 
 
 def add_image(root: Path, entities: Entities, image: Image) -> list[Path]:

@@ -32,7 +32,7 @@ def test_ultrasound_images_are_added_as_unspecified_raw_data(tmp_path, synthetic
     assert written[0].read_bytes() == DICOM
     assert (root / "sub-01/ses-01/us/sub-01_ses-01_acq-vl_us.png").read_bytes() == PNG
     assert (root / "sub-02/us/sub-02_us.tif").read_bytes() == TIFF
-    assert (root / ".bidsignore").read_text(encoding="utf-8") == "**/us/\n"
+    assert (root / ".bidsignore").read_text(encoding="utf-8") == "sub-*/**/us\n"
     assert (root / "participants.tsv").read_text(encoding="utf-8").splitlines() == ["participant_id", "sub-01", "sub-02"]
 
     # Refused before anything is written
