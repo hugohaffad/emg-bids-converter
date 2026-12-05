@@ -24,6 +24,7 @@ def create_dataset(root: Path, name: str, authors: list[str] | None = None,
     description = DatasetDescription(
         Name=name,
         BIDSVersion=load()["bids_version"],
+        DatasetType="raw",
         Authors=authors,
         License=license,
         GeneratedBy=[{"Name": PACKAGE, "Version": version(PACKAGE), "CodeURL": CODE_URL}],
