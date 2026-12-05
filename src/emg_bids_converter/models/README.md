@@ -17,7 +17,11 @@ Modality-agnostic models live at the root; models specific to a modality live in
 | `emg/electrodes.py` | `Electrode` | one row of `*_electrodes.tsv` |
 | `emg/coordinate_systems.py` | `CoordinateSystem` | `*_coordsystem.json` |
 | `emg/entities.py` | `Entities` | the entities of an EMG recording's filename (`sub-`, `task-`, …) |
-| `emg/recording.py` | `Recording` | one recording: its signal and every object above that describes it |
+| `emg/recording.py` | `Recording` | one recording: its signals (one per channel, at its own sampling frequency) and every object above that describes it |
+| `ultrasound/entities.py` | `Entities` | the entities of an ultrasound image's filename (`sub-`, `ses-`, `acq-`) |
+| `ultrasound/image.py` | `Image` | `*_us.<dcm\|png\|tif>`, unspecified raw data |
+| `derivatives/decomposition.py` | `Discharge` | one row of `*_desc-decomposition_events.tsv` |
+| `derivatives/decomposition.py` | `MotorUnit`, `Decomposition` | the motor units of one recording |
 
 ## Example
 

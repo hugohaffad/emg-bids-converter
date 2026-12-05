@@ -54,13 +54,58 @@ my_dataset/
 ```
 
 Optional entities: `--session`, `--acquisition`, `--recording`. The power line frequency defaults to 50 Hz
-(`--powerline-frequency 60` otherwise). Run `uv run emg-bids add --help` for all options.
+(`--powerline-frequency 60` otherwise). `--task-description` and `--emg-ground` fill the `TaskDescription` and
+`EMGGround` of `*_emg.json`. Run `uv run emg-bids add --help` for all options.
+
+Auxiliary inputs (e.g. a torque or force sensor plugged into AUX 1) are kept in the same file as `MISC` channels
+of group `AUX1`, `AUX2`..., in their own units and at their own sampling frequency (`sampling_frequency` column of
+`channels.tsv`). The file does not say what sensor an input was plugged into: describe it with
+`--aux-description AUX1=torque`.
 
 Check the result with the [BIDS validator](https://github.com/bids-standard/bids-validator):
 
 ```bash
 bids-validator my_dataset
 ```
+
+## Ultrasound images
+
+Ultrasound is not a BIDS datatype. Ultrasound images (DICOM, PNG or TIFF, recognised from their content) are kept in
+their own format as unspecified raw data, in a `us/` folder that `.bidsignore` hides from the validator. Their names
+follow the `*_photo` files of EMG; `--acquisition` tells apart the images of one session (e.g. the muscle imaged):
+
+```bash
+uv run emg-bids add-ultrasound my_dataset ultrasound/S01_vl.dcm --subject 01 --acquisition vl
+```
+
+This adds `sub-01/us/sub-01_acq-vl_us.dcm`.
+
+## Motor unit decompositions
+
+Motor units saved by [emg-studio](https://github.com/hugohaffad/emg-studio) (`emg_studio.io.save_units`) are added
+to a derivative dataset, laid out as in the [MUnitQuest tutorial](https://munitquest.github.io/walkthrough/): one
+events file per recording, one row per discharge.
+
+```bash
+uv run emg-bids init-derivative my_dataset --pipeline-version 0.2.0
+uv run emg-bids add-decomposition my_dataset decompositions/S01_mvc1.npz --subject 01 --task mvc --run 1
+```
+
+This produces:
+
+```
+my_dataset/derivatives/motor-unit-decomposition/
+├── dataset_description.json
+└── sub-01/
+    └── emg/
+        ├── sub-01_task-mvc_run-1_desc-decomposition_events.json
+        └── sub-01_task-mvc_run-1_desc-decomposition_events.tsv
+```
+
+The columns are `onset` (s), `duration` (0), `sample`, `unit_id` (unique across the grids of the recording),
+`event_type` (`motor-unit-spike`) and `group` (the grid, as named in the recording's `channels.tsv`). The
+decomposition must have the sampling frequency of the recording, and its groups must be in the recording's
+`channels.tsv`. BIDS does not specify EMG derivatives yet: `bids-validator` skips `derivatives/` unless run with `-r`.
 
 ## Graphical interface
 

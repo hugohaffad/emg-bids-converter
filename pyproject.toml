@@ -1,6 +1,6 @@
 [project]
 name = "emg-bids-converter"
-version = "0.1.0"
+version = "0.2.0"
 description = "Open-source Python package for converting EMG recordings from proprietary formats to the BIDS standard."
 readme = "README.md"
 license = "MIT"

@@ -2,6 +2,7 @@
 
 import re
 import tarfile
+from collections.abc import Mapping
 import numpy as np
 import xmltodict
 from dataclasses import dataclass
@@ -95,8 +96,16 @@ class Track:
         return block
 
 
-def read(path, task_name: str, emg_reference: str, powerline_frequency: float = 50) -> Recording:
-    """Read an OTB4 file into a Recording."""
+def read(path, task_name: str, emg_reference: str, powerline_frequency: float = 50,
+         aux_descriptions: Mapping[str, str] | None = None, task_description: str | None = None,
+         emg_ground: str | None = None) -> Recording:
+    """Read an OTB4 file into a Recording.
+
+    The EMG tracks (IN1, IN2...) and the auxiliary inputs (AUX1, AUX2...: torque, force...) are read, each at
+    its own sampling frequency. aux_descriptions gives the channels.tsv description of the auxiliary inputs,
+    by group, e.g. {"AUX1": "torque"}: the file does not say what sensor an input was plugged into.
+    task_description and emg_ground give the *_emg.json TaskDescription and EMGGround, which the file lacks too.
+    """
     if not emg_reference or not emg_reference.strip():
         raise ValueError("emg_reference is required")
 
@@ -113,6 +122,12 @@ def read(path, task_name: str, emg_reference: str, powerline_frequency: float = 
             (track for track in tracks if track.is_aux),
             key=lambda t: int("".join(c for c in t.subtitle if c.isdigit())),
         )
+        # One group per auxiliary input, named after the input as the EMG groups are (subtitle "AUX 1" -> AUX1)
+        aux_groups = ["AUX" + "".join(c for c in track.subtitle if c.isdigit()) for track in aux_tracks]
+        aux_descriptions = dict(aux_descriptions or {})
+        unknown = sorted(set(aux_descriptions) - set(aux_groups))
+        if unknown:
+            raise ValueError(f"{getattr(path, 'name', path)}: no auxiliary input {unknown}; inputs: {aux_groups}")
 
         blocks, channels = [], []
         first = emg_tracks[0]
@@ -130,6 +145,7 @@ def read(path, task_name: str, emg_reference: str, powerline_frequency: float = 
                         name__channels=str(len(channels) + 1),
                         type__channels="EMG",
                         units=track.unit,
+                        sampling_frequency=track.sampling_frequency,
                         group__emg=track.title,
                         interelectrode_distance=track.interelectrode_distance,
                         low_cutoff=low_cutoff,
@@ -137,7 +153,25 @@ def read(path, task_name: str, emg_reference: str, powerline_frequency: float = 
                     )
                 )
 
-        signal = np.vstack(blocks)
+        for group, track in zip(aux_groups, aux_tracks):
+            raw_data = np.frombuffer(tar.extractfile(track.stream_path).read(), dtype=np.int32)
+            block = track.decode(raw_data)
+            blocks.append(block)
+
+            for _ in range(block.shape[0]):
+                channels.append(
+                    Channel(
+                        name__channels=str(len(channels) + 1),
+                        type__channels="MISC",
+                        units=track.unit,
+                        description=aux_descriptions.get(group),
+                        sampling_frequency=track.sampling_frequency,
+                        group__emg=group,
+                    )
+                )
+
+        # One 1-D signal per channel, in the order of the channels
+        signals = [row for block in blocks for row in block]
 
         sensors = sorted({track.sensor for track in emg_tracks if track.sensor})
         hardware_filters = {
@@ -149,11 +183,13 @@ def read(path, task_name: str, emg_reference: str, powerline_frequency: float = 
             EMGPlacementScheme="Other",
             EMGPlacementSchemeDescription="HDsEMG grid electrodes; exact positions not yet digitized",
             EMGReference=emg_reference,
+            EMGGround=emg_ground,
             SamplingFrequency=first.sampling_frequency,
             PowerLineFrequency=powerline_frequency,
             RecordingType="continuous",
             SoftwareFilters="n/a",
             TaskName=task_name,
+            TaskDescription=task_description,
             EMGChannelCount=sum(t.n_channels for t in emg_tracks),
             HardwareFilters=hardware_filters,
             RecordingDuration=first.duration,
@@ -164,5 +200,5 @@ def read(path, task_name: str, emg_reference: str, powerline_frequency: float = 
         )
 
     return Recording(
-        signal=signal, channels=channels, electrodes=[], coordinate_systems={}, metadata=metadata
+        signals=signals, channels=channels, electrodes=[], coordinate_systems={}, metadata=metadata
     )

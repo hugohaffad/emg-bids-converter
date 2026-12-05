@@ -46,6 +46,28 @@ def write_participants_json(participants: Sequence[Participant], path: Path) -> 
     write_mapping(data, path)
 
 
+def participants_with(root: Path, subject: str) -> list[Participant]:
+    """Read root/participants.tsv, if any, and add sub-<subject> to its rows when missing.
+
+    rules.checks.dataset.ParticipantIDMismatch: every sub-<label> directory has a row in participants.tsv
+    """
+    path = Path(root) / "participants.tsv"
+    participants = read_tsv(path, Participant) if path.is_file() else []
+    participant_id = f"sub-{subject}"
+    if participant_id not in {p.participant_id for p in participants}:
+        participants.append(Participant(participant_id=participant_id))
+    return participants
+
+
+def write_participants(root: Path, participants: Sequence[Participant]) -> list[Path]:
+    """Write root/participants.tsv and root/participants.json; return their paths"""
+    tsv_path = Path(root) / "participants.tsv"
+    json_path = Path(root) / "participants.json"
+    write_participants_tsv(participants, tsv_path)
+    write_participants_json(participants, json_path)
+    return [tsv_path, json_path]
+
+
 def write_dataset(root: Path, dataset: Dataset) -> list[Path]:
     """Write a whole dataset under root, which must not exist or be empty; return the written paths"""
     root = Path(root)
@@ -91,15 +113,6 @@ def add_recording(root: Path, entities: Entities, recording: Recording) -> list[
         raise FileExistsError(f"{signal_path} already exists")
 
     # Read participants.tsv before writing anything, so that a bad file leaves the dataset untouched
-    participants_tsv_path = root / "participants.tsv"
-    participants_json_path = root / "participants.json"
-    participants = read_tsv(participants_tsv_path, Participant) if participants_tsv_path.is_file() else []
-    # rules.checks.dataset.ParticipantIDMismatch: every sub-<label> directory has a row in participants.tsv
-    participant_id = f"sub-{entities.subject}"
-    if participant_id not in {p.participant_id for p in participants}:
-        participants.append(Participant(participant_id=participant_id))
-
+    participants = participants_with(root, entities.subject)
     written = write_recording(root, entities, recording)
-    write_participants_tsv(participants, participants_tsv_path)
-    write_participants_json(participants, participants_json_path)
-    return written + [participants_tsv_path, participants_json_path]
+    return written + write_participants(root, participants)

@@ -5,6 +5,7 @@ The bids-validator step needs the `bids-validator` executable on the PATH
 (deno install -ERWN -g -n bids-validator jsr:@bids/validator); otherwise the test is skipped.
 """
 
+import json
 import os
 import shutil
 import subprocess
@@ -50,12 +51,13 @@ def test_otb4_dataset_is_valid_bids(tmp_path, path):
     root = tmp_path / "ds"
     write_dataset(root, dataset)
 
-    # The BDF read back gives the reader's signal, up to 24-bit quantization
+    # The BDF read back gives the reader's signals, each at its own sampling frequency, up to 24-bit quantization
     signals, headers, _ = highlevel.read_edf(str(root / "sub-01/emg/sub-01_task-mvc_emg.bdf"))
     assert [h["label"] for h in headers] == [c.name__channels for c in recording.channels]
-    n_samples = recording.signal.shape[1]
-    bound = float(np.ceil(np.abs(recording.signal).max()))
-    np.testing.assert_allclose(np.asarray(signals)[:, :n_samples], recording.signal, rtol=0, atol=bound / 2**22)
+    for index, (written, header, original) in enumerate(zip(signals, headers, recording.signals)):
+        assert header["sample_frequency"] == recording.sampling_frequency(index)
+        bound = max(float(np.ceil(np.abs(original).max())), 1.0)
+        np.testing.assert_allclose(written[:len(original)], original, rtol=0, atol=bound / 2**22)
 
     _bids_validator(root)
 
@@ -75,8 +77,12 @@ def test_cli_init_then_add_every_otb4_sample(tmp_path):
         assert main([
             "add", str(root), str(path),
             "--subject", f"{i:02d}", "--task", "mvc", "--emg-reference", "Not specified (end-to-end test)",
+            "--emg-ground", "ankle", "--task-description", "Maximal voluntary contraction",
         ]) == 0
 
+    assert json.loads((root / "dataset_description.json").read_text(encoding="utf-8"))["DatasetType"] == "raw"
+    sidecar = json.loads((root / "sub-01/emg/sub-01_task-mvc_emg.json").read_text(encoding="utf-8"))
+    assert (sidecar["EMGGround"], sidecar["TaskDescription"]) == ("ankle", "Maximal voluntary contraction")
     subjects = [f"sub-{i:02d}" for i in range(1, len(samples) + 1)]
     assert (root / "participants.tsv").read_text(encoding="utf-8").splitlines() == ["participant_id", *subjects]
     # adding the same recording twice is refused, and leaves the dataset as it was
