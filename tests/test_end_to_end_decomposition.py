@@ -1,41 +1,23 @@
 """End-to-end: recording in a dataset + emg-studio motor units file -> derivative dataset -> bids-validator.
 
-Runs without data files: the recording is synthetic, and the motor units file is written in the format of
-emg_studio.io.save_units (version 1). The bids-validator step needs the `bids-validator` executable on the
-PATH; otherwise it is skipped.
+Runs without data files: the recording is synthetic (conftest.py), and the motor units file is written in the
+format of emg_studio.io.save_units (version 1).
 """
 
 import json
-import shutil
-import subprocess
 from pathlib import Path
 
 import numpy as np
 import pytest
 
 from emg_bids_converter.api import convert_decomposition, create_dataset, create_derivative
-from emg_bids_converter.models.emg.channels import Channel
 from emg_bids_converter.models.emg.entities import Entities
-from emg_bids_converter.models.emg.recording import Recording
-from emg_bids_converter.models.emg.sidecars import Sidecar
 from emg_bids_converter.writers.dataset import add_recording
 
 FS = 2048.0
 N_SAMPLES = 4096
 PIPELINE = "motor-unit-decomposition"
 ENTITIES = Entities(subject="01", task="mvc", run="1")
-
-
-def _recording(task: str = "mvc") -> Recording:
-    """Two channels, each in its own group (grid)"""
-    channels = [Channel(name__channels=str(i), type__channels="EMG", units="mV", group__emg=f"IN{i}") for i in (1, 2)]
-    metadata = Sidecar(
-        EMGPlacementScheme="Other", EMGPlacementSchemeDescription="Synthetic test recording",
-        EMGReference="Not specified (end-to-end test)", SamplingFrequency=FS, PowerLineFrequency=50.0,
-        RecordingType="continuous", SoftwareFilters="n/a", TaskName=task, EMGChannelCount=2,
-    )
-    signal = np.random.default_rng(0).standard_normal((2, N_SAMPLES))
-    return Recording(signal=signal, channels=channels, electrodes=[], coordinate_systems={}, metadata=metadata)
 
 
 def _save_units(path: Path, results: list[tuple[str, list[list[int]]]], fs: float = FS) -> Path:
@@ -54,19 +36,10 @@ def _save_units(path: Path, results: list[tuple[str, list[list[int]]]], fs: floa
     return path
 
 
-def _bids_validator(root: Path) -> None:
-    """Run bids-validator on root and fail the test on any error; skip if it is not installed"""
-    executable = shutil.which("bids-validator")
-    if executable is None:
-        pytest.skip("bids-validator is not installed")
-    result = subprocess.run([executable, str(root)], capture_output=True, text=True)
-    assert result.returncode == 0, result.stdout + result.stderr
-
-
-def test_decomposition_is_added_to_the_derivative_dataset(tmp_path):
+def test_decomposition_is_added_to_the_derivative_dataset(tmp_path, synthetic_recording, bids_validator):
     root = tmp_path / "ds"
     create_dataset(root, "Decomposition end-to-end test")
-    add_recording(root, ENTITIES, _recording())
+    add_recording(root, ENTITIES, synthetic_recording(sampling_frequency=FS, n_samples=N_SAMPLES))
     create_derivative(root, PIPELINE)
 
     # IN1: units 0 and 1; IN2: unit 2. emg-studio numbers units within each group, the events.tsv across them
@@ -97,11 +70,11 @@ def test_decomposition_is_added_to_the_derivative_dataset(tmp_path):
 
     # No motor unit found: the table has its header only (MUnitQuest's columns), and is still described
     rest = Entities(subject="01", task="rest")
-    add_recording(root, rest, _recording("rest"))
+    add_recording(root, rest, synthetic_recording("rest", FS, N_SAMPLES))
     empty = _save_units(tmp_path / "empty.npz", [("IN1", []), ("IN2", [[]])])
     tsv, sidecar = convert_decomposition(root, PIPELINE, empty, rest)
     assert tsv.read_text(encoding="utf-8") == "onset\tduration\tsample\tunit_id\tevent_type\n"
     assert set(json.loads(sidecar.read_text(encoding="utf-8"))) == {"sample", "unit_id", "event_type"}
 
     # The raw dataset stays valid: bids-validator does not descend into derivatives/ by default
-    _bids_validator(root)
+    bids_validator(root)
