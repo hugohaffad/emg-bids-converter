@@ -43,6 +43,14 @@ def _recording_entities(args: argparse.Namespace) -> Entities:
                     run=args.run, recording=args.recording)
 
 
+def _aux_description(text: str) -> tuple[str, str]:
+    """Parse GROUP=TEXT, e.g. AUX1=torque"""
+    group, separator, description = text.partition("=")
+    if not separator or not group or not description:
+        raise argparse.ArgumentTypeError(f"expected GROUP=TEXT, e.g. AUX1=torque, got {text!r}")
+    return group, description
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="emg-bids", description="Convert EMG recordings to an EMG-BIDS dataset.")
     parser.add_argument("--version", action="version", version=f"%(prog)s {version(PACKAGE)}")
@@ -62,6 +70,9 @@ def _parser() -> argparse.ArgumentParser:
     add.add_argument("--emg-reference", required=True, help="*_emg.json EMGReference")
     add.add_argument("--powerline-frequency", type=float, default=50.0,
                      help="*_emg.json PowerLineFrequency in Hz (default: 50)")
+    add.add_argument("--aux-description", action="append", dest="aux_descriptions", metavar="GROUP=TEXT",
+                     type=_aux_description, default=[],
+                     help="channels.tsv description of an auxiliary input, e.g. AUX1=torque; repeat for each input")
 
     ultrasound = commands.add_parser("add-ultrasound", help="add one ultrasound image (DICOM, PNG or TIFF)")
     ultrasound.add_argument("root", type=Path, help="dataset directory")
@@ -96,7 +107,8 @@ def _init(args: argparse.Namespace) -> None:
 
 def _add(args: argparse.Namespace) -> None:
     written = convert_recording(args.root, args.file, _recording_entities(args), args.emg_reference,
-                                powerline_frequency=args.powerline_frequency)
+                                powerline_frequency=args.powerline_frequency,
+                                aux_descriptions=dict(args.aux_descriptions))
     print(f"Added {args.file.name} as sub-{args.subject} ({len(written)} files written)")
 
 

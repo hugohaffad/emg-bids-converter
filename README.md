@@ -56,6 +56,11 @@ my_dataset/
 Optional entities: `--session`, `--acquisition`, `--recording`. The power line frequency defaults to 50 Hz
 (`--powerline-frequency 60` otherwise). Run `uv run emg-bids add --help` for all options.
 
+Auxiliary inputs (e.g. a torque or force sensor plugged into AUX 1) are kept in the same file as `MISC` channels
+of group `AUX1`, `AUX2`..., in their own units and at their own sampling frequency (`sampling_frequency` column of
+`channels.tsv`). The file does not say what sensor an input was plugged into: describe it with
+`--aux-description AUX1=torque`.
+
 Check the result with the [BIDS validator](https://github.com/bids-standard/bids-validator):
 
 ```bash
