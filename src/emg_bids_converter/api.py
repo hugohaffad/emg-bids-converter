@@ -6,11 +6,13 @@ from .batch.plan import PlannedRecording, check_plan
 from .core.schema import load
 from .models.dataset_description import DatasetDescription
 from .models.emg.entities import Entities
-from .readers import emg_studio, read
+from .models.ultrasound.entities import Entities as UltrasoundEntities
+from .readers import emg_studio, read, ultrasound
 from .writers.dataset import add_recording, init_dataset
 from .writers.derivatives.dataset import init_derivative
 from .writers.derivatives.decomposition import add_decomposition
 from .writers.emg.naming import build_directory, build_filename
+from .writers.ultrasound.image import add_image
 
 PACKAGE = "emg-bids-converter"
 CODE_URL = "https://github.com/hugohaffad/emg-bids-converter"
@@ -71,6 +73,11 @@ def convert_decomposition(root: Path, pipeline: str, file: Path, entities: Entit
     """Read the motor units saved by emg-studio for one recording of the dataset under root, and add them
     to its derivative dataset of pipeline; return the written paths"""
     return add_decomposition(root, pipeline, entities, emg_studio.read(file))
+
+
+def convert_ultrasound(root: Path, file: Path, entities: UltrasoundEntities) -> list[Path]:
+    """Add one ultrasound image (DICOM, PNG or TIFF) to the dataset under root; return the written paths"""
+    return add_image(root, entities, ultrasound.read(file))
 
 
 def add_recordings(root: Path, plan: Sequence[PlannedRecording], emg_reference: str,
