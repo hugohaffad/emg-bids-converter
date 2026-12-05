@@ -50,12 +50,13 @@ def test_otb4_dataset_is_valid_bids(tmp_path, path):
     root = tmp_path / "ds"
     write_dataset(root, dataset)
 
-    # The BDF read back gives the reader's signal, up to 24-bit quantization
+    # The BDF read back gives the reader's signals, each at its own sampling frequency, up to 24-bit quantization
     signals, headers, _ = highlevel.read_edf(str(root / "sub-01/emg/sub-01_task-mvc_emg.bdf"))
     assert [h["label"] for h in headers] == [c.name__channels for c in recording.channels]
-    n_samples = recording.signal.shape[1]
-    bound = float(np.ceil(np.abs(recording.signal).max()))
-    np.testing.assert_allclose(np.asarray(signals)[:, :n_samples], recording.signal, rtol=0, atol=bound / 2**22)
+    for index, (written, header, original) in enumerate(zip(signals, headers, recording.signals)):
+        assert header["sample_frequency"] == recording.sampling_frequency(index)
+        bound = max(float(np.ceil(np.abs(original).max())), 1.0)
+        np.testing.assert_allclose(written[:len(original)], original, rtol=0, atol=bound / 2**22)
 
     _bids_validator(root)
 
