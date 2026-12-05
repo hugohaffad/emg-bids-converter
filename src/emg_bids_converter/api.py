@@ -8,6 +8,7 @@ from .models.dataset_description import DatasetDescription
 from .models.emg.entities import Entities
 from .readers import read
 from .writers.dataset import add_recording, init_dataset
+from .writers.derivatives.dataset import init_derivative
 from .writers.emg.naming import build_directory, build_filename
 
 PACKAGE = "emg-bids-converter"
@@ -25,6 +26,32 @@ def create_dataset(root: Path, name: str, authors: list[str] | None = None,
         GeneratedBy=[{"Name": PACKAGE, "Version": version(PACKAGE), "CodeURL": CODE_URL}],
     )
     return init_dataset(root, description)
+
+
+def create_derivative(root: Path, pipeline: str, pipeline_version: str | None = None,
+                      pipeline_url: str | None = None, pipeline_description: str | None = None) -> list[Path]:
+    """Create an empty derivative dataset in root/derivatives/<pipeline>; return the written paths.
+
+    GeneratedBy lists the pipeline that produced the derivatives first (its Name gives the folder name),
+    then this package, which only formats them.
+    """
+    pipeline_entry = {
+        "Name": pipeline,
+        "Version": pipeline_version,
+        "CodeURL": pipeline_url,
+        "Description": pipeline_description,
+    }
+    description = DatasetDescription(
+        Name=pipeline,
+        BIDSVersion=load()["bids_version"],
+        DatasetType="derivative",
+        GeneratedBy=[
+            {key: value for key, value in pipeline_entry.items() if value is not None},
+            {"Name": PACKAGE, "Version": version(PACKAGE), "CodeURL": CODE_URL},
+        ],
+        SourceDatasets=[{"URL": "../../"}],
+    )
+    return init_derivative(root, description)
 
 
 def convert_recording(root: Path, file: Path, entities: Entities, emg_reference: str,
