@@ -1,7 +1,7 @@
 """Serialize dataclass models to TSV files, and read them back"""
 
 import typing
-from dataclasses import asdict, fields
+from dataclasses import MISSING, asdict, fields
 from pathlib import Path
 from typing import Any, Sequence
 import numpy as np
@@ -27,10 +27,17 @@ def _column_name(field: str) -> str:
     return columns[field].name if field in columns else field
 
 
-def select_columns(rows: Sequence[Any], keep: Sequence[str] = ()) -> list[str]:
-    """Field names written as columns: those with at least one value, plus those listed in `keep`"""
+def select_columns(rows: Sequence[Any], keep: Sequence[str] = (), cls: type | None = None) -> list[str]:
+    """Field names written as columns: those with at least one value, plus those listed in `keep`.
+    A table without rows keeps the fields of `cls` that have no default (its required columns) and those in `keep`.
+    """
     if not rows:
-        raise ValueError("Cannot select columns without rows")
+        if cls is None:
+            raise ValueError("Cannot select columns without rows: give the class of the rows")
+        return [
+            field.name for field in fields(cls)
+            if field.name in keep or (field.default is MISSING and field.default_factory is MISSING)
+        ]
     records = [asdict(row) for row in rows]
     return [
         name for name in records[0]
@@ -38,11 +45,12 @@ def select_columns(rows: Sequence[Any], keep: Sequence[str] = ()) -> list[str]:
     ]
 
 
-def write_tsv(rows: Sequence[Any], path: Path, keep: Sequence[str] = ()) -> None:
+def write_tsv(rows: Sequence[Any], path: Path, keep: Sequence[str] = (), cls: type | None = None) -> None:
     """Write dataclass instances as the rows of a TSV file.
     A column whose values are all None is omitted, unless its name is listed in `keep`.
+    Without rows, only the header is written, from the class of the rows `cls` (see select_columns).
     """
-    columns = select_columns(rows, keep)
+    columns = select_columns(rows, keep, cls)
     records = [asdict(row) for row in rows]
     header = [_column_name(name) for name in columns]
     lines = ["\t".join(header)]

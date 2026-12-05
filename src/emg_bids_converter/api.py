@@ -6,9 +6,10 @@ from .batch.plan import PlannedRecording, check_plan
 from .core.schema import load
 from .models.dataset_description import DatasetDescription
 from .models.emg.entities import Entities
-from .readers import read
+from .readers import emg_studio, read
 from .writers.dataset import add_recording, init_dataset
 from .writers.derivatives.dataset import init_derivative
+from .writers.derivatives.decomposition import add_decomposition
 from .writers.emg.naming import build_directory, build_filename
 
 PACKAGE = "emg-bids-converter"
@@ -64,6 +65,12 @@ def convert_recording(root: Path, file: Path, entities: Entities, emg_reference:
         powerline_frequency=powerline_frequency,
     )
     return add_recording(root, entities, recording)
+
+
+def convert_decomposition(root: Path, pipeline: str, file: Path, entities: Entities) -> list[Path]:
+    """Read the motor units saved by emg-studio for one recording of the dataset under root, and add them
+    to its derivative dataset of pipeline; return the written paths"""
+    return add_decomposition(root, pipeline, entities, emg_studio.read(file))
 
 
 def add_recordings(root: Path, plan: Sequence[PlannedRecording], emg_reference: str,
