@@ -50,7 +50,7 @@ def _format_checker() -> FormatChecker:
     return checker
 
 
-def _check_python(field: str, value, section: Section) -> None:
+def check_native(field: str, value, section: Section) -> None:
     """Raise TypeError/ValueError for values a JSON or TSV file cannot faithfully hold."""
     if type(value) not in (str, int, float, bool, list, dict):
         raise TypeError(f"invalid {field}={value!r}: {type(value).__name__} is not a native Python type")
@@ -65,12 +65,12 @@ def _check_python(field: str, value, section: Section) -> None:
             raise ValueError(f"invalid {field}={value!r}: tabs and line breaks are not supported in TSV cells")
     if type(value) is list:
         for item in value:
-            _check_python(field, item, section)
+            check_native(field, item, section)
     if type(value) is dict:
         for key, item in value.items():
             if type(key) is not str:
                 raise TypeError(f"invalid {field}: key {key!r} must be a string")
-            _check_python(field, item, section)
+            check_native(field, item, section)
 
 
 @cache
@@ -84,7 +84,7 @@ def _validator(field: str, section: Section) -> Validator:
 
 def check_field(field: str, value, section: Section) -> None:
     """Raise TypeError/ValueError if value cannot be written as this BIDS field."""
-    _check_python(field, value, section)
+    check_native(field, value, section)
     error = best_match(_validator(field, section).iter_errors(value))
     if error is not None:
         exc = TypeError if error.validator == "type" else ValueError

@@ -21,6 +21,12 @@ def _format(value: Any) -> str:
     return text
 
 
+def _column_name(field: str) -> str:
+    """Header of a field: its BIDS column name, or the field name itself for an additional column"""
+    columns = load().objects.columns
+    return columns[field].name if field in columns else field
+
+
 def select_columns(rows: Sequence[Any], keep: Sequence[str] = ()) -> list[str]:
     """Field names written as columns: those with at least one value, plus those listed in `keep`"""
     if not rows:
@@ -38,7 +44,7 @@ def write_tsv(rows: Sequence[Any], path: Path, keep: Sequence[str] = ()) -> None
     """
     columns = select_columns(rows, keep)
     records = [asdict(row) for row in rows]
-    header = [load().objects.columns[name].name for name in columns]
+    header = [_column_name(name) for name in columns]
     lines = ["\t".join(header)]
     lines += ["\t".join(_format(record[name]) for name in columns) for record in records]
     with path.open("w", encoding="utf-8", newline="\n") as file:
@@ -61,8 +67,7 @@ def _parse(text: str, annotation: Any) -> Any:
 
 def read_tsv(path: Path, cls: type) -> list[Any]:
     """Read the rows of a TSV file written by write_tsv back into instances of the dataclass cls"""
-    columns = load().objects.columns
-    field_of = {columns[field.name].name: field.name for field in fields(cls)}
+    field_of = {_column_name(field.name): field.name for field in fields(cls)}
     hints = typing.get_type_hints(cls)
 
     lines = path.read_text(encoding="utf-8").splitlines()
