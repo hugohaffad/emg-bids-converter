@@ -97,12 +97,14 @@ class Track:
 
 
 def read(path, task_name: str, emg_reference: str, powerline_frequency: float = 50,
-         aux_descriptions: Mapping[str, str] | None = None) -> Recording:
+         aux_descriptions: Mapping[str, str] | None = None, task_description: str | None = None,
+         emg_ground: str | None = None) -> Recording:
     """Read an OTB4 file into a Recording.
 
     The EMG tracks (IN1, IN2...) and the auxiliary inputs (AUX1, AUX2...: torque, force...) are read, each at
     its own sampling frequency. aux_descriptions gives the channels.tsv description of the auxiliary inputs,
     by group, e.g. {"AUX1": "torque"}: the file does not say what sensor an input was plugged into.
+    task_description and emg_ground give the *_emg.json TaskDescription and EMGGround, which the file lacks too.
     """
     if not emg_reference or not emg_reference.strip():
         raise ValueError("emg_reference is required")
@@ -181,11 +183,13 @@ def read(path, task_name: str, emg_reference: str, powerline_frequency: float = 
             EMGPlacementScheme="Other",
             EMGPlacementSchemeDescription="HDsEMG grid electrodes; exact positions not yet digitized",
             EMGReference=emg_reference,
+            EMGGround=emg_ground,
             SamplingFrequency=first.sampling_frequency,
             PowerLineFrequency=powerline_frequency,
             RecordingType="continuous",
             SoftwareFilters="n/a",
             TaskName=task_name,
+            TaskDescription=task_description,
             EMGChannelCount=sum(t.n_channels for t in emg_tracks),
             HardwareFilters=hardware_filters,
             RecordingDuration=first.duration,

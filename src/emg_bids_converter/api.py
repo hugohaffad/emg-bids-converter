@@ -60,10 +60,12 @@ def create_derivative(root: Path, pipeline: str, pipeline_version: str | None = 
 
 def convert_recording(root: Path, file: Path, entities: Entities, emg_reference: str,
                       powerline_frequency: float = 50.0,
-                      aux_descriptions: Mapping[str, str] | None = None) -> list[Path]:
+                      aux_descriptions: Mapping[str, str] | None = None,
+                      task_description: str | None = None, emg_ground: str | None = None) -> list[Path]:
     """Read one recording file and add it to the dataset under root; return the written paths.
 
-    aux_descriptions describes the auxiliary inputs by group, e.g. {"AUX1": "torque"}.
+    aux_descriptions describes the auxiliary inputs by group, e.g. {"AUX1": "torque"}; task_description and
+    emg_ground give the *_emg.json TaskDescription and EMGGround.
     """
     recording = read(
         file,
@@ -71,6 +73,8 @@ def convert_recording(root: Path, file: Path, entities: Entities, emg_reference:
         emg_reference=emg_reference,
         powerline_frequency=powerline_frequency,
         aux_descriptions=aux_descriptions,
+        task_description=task_description,
+        emg_ground=emg_ground,
     )
     return add_recording(root, entities, recording)
 
@@ -89,7 +93,8 @@ def convert_ultrasound(root: Path, file: Path, entities: UltrasoundEntities) -> 
 def add_recordings(root: Path, plan: Sequence[PlannedRecording], emg_reference: str,
                    powerline_frequency: float = 50.0,
                    progress: Callable[[int, int, PlannedRecording], None] | None = None,
-                   aux_descriptions: Mapping[str, str] | None = None) -> list[Path]:
+                   aux_descriptions: Mapping[str, str] | None = None,
+                   emg_ground: str | None = None) -> list[Path]:
     """Convert every recording of the plan into the dataset under root; return the written paths.
 
     The whole plan is checked first (files, duplicates, recordings already in the dataset), so that
@@ -108,5 +113,5 @@ def add_recordings(root: Path, plan: Sequence[PlannedRecording], emg_reference: 
         if progress is not None:
             progress(index, len(plan), item)
         written += convert_recording(root, item.source, item.entities, emg_reference, powerline_frequency,
-                                     aux_descriptions)
+                                     aux_descriptions, emg_ground=emg_ground)
     return written

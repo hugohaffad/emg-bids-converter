@@ -68,6 +68,8 @@ def _parser() -> argparse.ArgumentParser:
     add.add_argument("file", type=Path, help=f"recording file ({', '.join(sorted(READERS))})")
     _add_recording_entities(add)
     add.add_argument("--emg-reference", required=True, help="*_emg.json EMGReference")
+    add.add_argument("--emg-ground", help="*_emg.json EMGGround, e.g. the place of the ground electrode")
+    add.add_argument("--task-description", help="*_emg.json TaskDescription")
     add.add_argument("--powerline-frequency", type=float, default=50.0,
                      help="*_emg.json PowerLineFrequency in Hz (default: 50)")
     add.add_argument("--aux-description", action="append", dest="aux_descriptions", metavar="GROUP=TEXT",
@@ -108,7 +110,8 @@ def _init(args: argparse.Namespace) -> None:
 def _add(args: argparse.Namespace) -> None:
     written = convert_recording(args.root, args.file, _recording_entities(args), args.emg_reference,
                                 powerline_frequency=args.powerline_frequency,
-                                aux_descriptions=dict(args.aux_descriptions))
+                                aux_descriptions=dict(args.aux_descriptions),
+                                task_description=args.task_description, emg_ground=args.emg_ground)
     print(f"Added {args.file.name} as sub-{args.subject} ({len(written)} files written)")
 
 

@@ -5,6 +5,7 @@ The bids-validator step needs the `bids-validator` executable on the PATH
 (deno install -ERWN -g -n bids-validator jsr:@bids/validator); otherwise the test is skipped.
 """
 
+import json
 import os
 import shutil
 import subprocess
@@ -76,8 +77,12 @@ def test_cli_init_then_add_every_otb4_sample(tmp_path):
         assert main([
             "add", str(root), str(path),
             "--subject", f"{i:02d}", "--task", "mvc", "--emg-reference", "Not specified (end-to-end test)",
+            "--emg-ground", "ankle", "--task-description", "Maximal voluntary contraction",
         ]) == 0
 
+    assert json.loads((root / "dataset_description.json").read_text(encoding="utf-8"))["DatasetType"] == "raw"
+    sidecar = json.loads((root / "sub-01/emg/sub-01_task-mvc_emg.json").read_text(encoding="utf-8"))
+    assert (sidecar["EMGGround"], sidecar["TaskDescription"]) == ("ankle", "Maximal voluntary contraction")
     subjects = [f"sub-{i:02d}" for i in range(1, len(samples) + 1)]
     assert (root / "participants.tsv").read_text(encoding="utf-8").splitlines() == ["participant_id", *subjects]
     # adding the same recording twice is refused, and leaves the dataset as it was
