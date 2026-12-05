@@ -2,6 +2,9 @@
 
     emg-bids init <dataset_dir> --name <name> [--author <name>]... [--license <license>]
     emg-bids add <dataset_dir> <recording_file> --subject <label> --task <label> --emg-reference <text> [...]
+    emg-bids add-ultrasound <dataset_dir> <image_file> --subject <label> [--session <label>] [--acquisition <label>]
+    emg-bids init-derivative <dataset_dir> [--pipeline <name>] [--pipeline-version <version>] [...]
+    emg-bids add-decomposition <dataset_dir> <units_file> --subject <label> --task <label> [--pipeline <name>] [...]
 """
 
 import argparse
@@ -9,9 +12,35 @@ import sys
 from importlib.metadata import version
 from pathlib import Path
 
-from .api import PACKAGE, convert_recording, create_dataset
+from .api import (
+    PACKAGE,
+    convert_decomposition,
+    convert_recording,
+    convert_ultrasound,
+    create_dataset,
+    create_derivative,
+)
 from .models.emg.entities import Entities
+from .models.ultrasound.entities import Entities as UltrasoundEntities
 from .readers import READERS
+
+# Derivative dataset of the motor unit decompositions, named as in MUnitQuest
+DECOMPOSITION_PIPELINE = "motor-unit-decomposition"
+
+
+def _add_recording_entities(command: argparse.ArgumentParser) -> None:
+    """Add the options giving the entities of an EMG recording"""
+    command.add_argument("--subject", required=True, help="sub-<label>")
+    command.add_argument("--task", required=True, help="task-<label>")
+    command.add_argument("--session", help="ses-<label>")
+    command.add_argument("--acquisition", help="acq-<label>")
+    command.add_argument("--run", help="run-<index>")
+    command.add_argument("--recording", help="recording-<label>")
+
+
+def _recording_entities(args: argparse.Namespace) -> Entities:
+    return Entities(subject=args.subject, task=args.task, session=args.session, acquisition=args.acquisition,
+                    run=args.run, recording=args.recording)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -29,15 +58,34 @@ def _parser() -> argparse.ArgumentParser:
     add = commands.add_parser("add", help="add one recording to a dataset created with init")
     add.add_argument("root", type=Path, help="dataset directory")
     add.add_argument("file", type=Path, help=f"recording file ({', '.join(sorted(READERS))})")
-    add.add_argument("--subject", required=True, help="sub-<label>")
-    add.add_argument("--task", required=True, help="task-<label>")
-    add.add_argument("--session", help="ses-<label>")
-    add.add_argument("--acquisition", help="acq-<label>")
-    add.add_argument("--run", help="run-<index>")
-    add.add_argument("--recording", help="recording-<label>")
+    _add_recording_entities(add)
     add.add_argument("--emg-reference", required=True, help="*_emg.json EMGReference")
     add.add_argument("--powerline-frequency", type=float, default=50.0,
                      help="*_emg.json PowerLineFrequency in Hz (default: 50)")
+
+    ultrasound = commands.add_parser("add-ultrasound", help="add one ultrasound image (DICOM, PNG or TIFF)")
+    ultrasound.add_argument("root", type=Path, help="dataset directory")
+    ultrasound.add_argument("file", type=Path, help="image file")
+    ultrasound.add_argument("--subject", required=True, help="sub-<label>")
+    ultrasound.add_argument("--session", help="ses-<label>")
+    ultrasound.add_argument("--acquisition", help="acq-<label>, e.g. the muscle imaged")
+
+    derivative = commands.add_parser("init-derivative",
+                                     help="create an empty derivative dataset in <dataset_dir>/derivatives/<pipeline>")
+    derivative.add_argument("root", type=Path, help="dataset directory")
+    derivative.add_argument("--pipeline", default=DECOMPOSITION_PIPELINE,
+                            help=f"name of the pipeline, and of its folder (default: {DECOMPOSITION_PIPELINE})")
+    derivative.add_argument("--pipeline-version", help="GeneratedBy Version of the pipeline")
+    derivative.add_argument("--pipeline-url", help="GeneratedBy CodeURL of the pipeline")
+    derivative.add_argument("--pipeline-description", help="GeneratedBy Description of the pipeline")
+
+    decomposition = commands.add_parser("add-decomposition",
+                                        help="add the motor units of one recording (emg-studio .npz file)")
+    decomposition.add_argument("root", type=Path, help="dataset directory")
+    decomposition.add_argument("file", type=Path, help="motor units file written by emg_studio.io.save_units")
+    decomposition.add_argument("--pipeline", default=DECOMPOSITION_PIPELINE,
+                               help=f"derivative dataset to add to (default: {DECOMPOSITION_PIPELINE})")
+    _add_recording_entities(decomposition)
     return parser
 
 
@@ -47,23 +95,33 @@ def _init(args: argparse.Namespace) -> None:
 
 
 def _add(args: argparse.Namespace) -> None:
-    entities = Entities(
-        subject=args.subject,
-        task=args.task,
-        session=args.session,
-        acquisition=args.acquisition,
-        run=args.run,
-        recording=args.recording,
-    )
-    written = convert_recording(args.root, args.file, entities, args.emg_reference,
+    written = convert_recording(args.root, args.file, _recording_entities(args), args.emg_reference,
                                 powerline_frequency=args.powerline_frequency)
     print(f"Added {args.file.name} as sub-{args.subject} ({len(written)} files written)")
+
+
+def _add_ultrasound(args: argparse.Namespace) -> None:
+    entities = UltrasoundEntities(subject=args.subject, session=args.session, acquisition=args.acquisition)
+    written = convert_ultrasound(args.root, args.file, entities)
+    print(f"Added {args.file.name} as {written[0].relative_to(args.root)}")
+
+
+def _init_derivative(args: argparse.Namespace) -> None:
+    create_derivative(args.root, args.pipeline, pipeline_version=args.pipeline_version,
+                      pipeline_url=args.pipeline_url, pipeline_description=args.pipeline_description)
+    print(f"Created derivative dataset {args.pipeline!r} in {args.root / 'derivatives' / args.pipeline}")
+
+
+def _add_decomposition(args: argparse.Namespace) -> None:
+    written = convert_decomposition(args.root, args.pipeline, args.file, _recording_entities(args))
+    print(f"Added {args.file.name} as {written[0].relative_to(args.root)}")
 
 
 def main(argv: list[str] | None = None) -> int:
     """Entry point of the emg-bids command; returns the process exit code"""
     args = _parser().parse_args(argv)
-    commands = {"init": _init, "add": _add}
+    commands = {"init": _init, "add": _add, "add-ultrasound": _add_ultrasound,
+                "init-derivative": _init_derivative, "add-decomposition": _add_decomposition}
     try:
         commands[args.command](args)
     except (OSError, ValueError, TypeError) as error:

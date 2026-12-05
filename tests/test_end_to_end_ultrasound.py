@@ -48,3 +48,16 @@ def test_ultrasound_images_are_added_as_unspecified_raw_data(tmp_path, synthetic
     assert not (root / "sub-03").exists()
 
     bids_validator(root)
+
+
+def test_cli_add_ultrasound(tmp_path, capsys):
+    """emg-bids init, then emg-bids add-ultrasound"""
+    from emg_bids_converter.cli import main
+
+    root = tmp_path / "ds"
+    (tmp_path / "IM0001").write_bytes(DICOM)
+    assert main(["init", str(root), "--name", "Ultrasound CLI test", "--author", "Test Author"]) == 0
+    assert main(["add-ultrasound", str(root), str(tmp_path / "IM0001"), "--subject", "01", "--acquisition", "vl"]) == 0
+    assert (root / "sub-01/us/sub-01_acq-vl_us.dcm").read_bytes() == DICOM
+    assert main(["add-ultrasound", str(root), str(tmp_path / "IM0001"), "--subject", "01", "--acquisition", "v_l"]) == 1
+    assert "invalid acquisition" in capsys.readouterr().err

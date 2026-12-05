@@ -78,3 +78,23 @@ def test_decomposition_is_added_to_the_derivative_dataset(tmp_path, synthetic_re
 
     # The raw dataset stays valid: bids-validator does not descend into derivatives/ by default
     bids_validator(root)
+
+
+def test_cli_init_derivative_then_add_decomposition(tmp_path, synthetic_recording, bids_validator, capsys):
+    """emg-bids init-derivative, then emg-bids add-decomposition, on a dataset holding the recording"""
+    from emg_bids_converter.cli import main
+
+    root = tmp_path / "ds"
+    create_dataset(root, "Decomposition CLI test")
+    add_recording(root, ENTITIES, synthetic_recording(sampling_frequency=FS, n_samples=N_SAMPLES))
+    units = _save_units(tmp_path / "units.npz", [("IN1", [[100, 2000]]), ("IN2", [[120]])])
+
+    assert main(["init-derivative", str(root), "--pipeline-version", "0.2.0"]) == 0
+    description = json.loads((root / "derivatives" / PIPELINE / "dataset_description.json").read_text(encoding="utf-8"))
+    assert description["GeneratedBy"][0] == {"Name": PIPELINE, "Version": "0.2.0"}
+    assert main(["add-decomposition", str(root), str(units), "--subject", "01", "--task", "mvc", "--run", "1"]) == 0
+    assert (root / "derivatives" / PIPELINE / "sub-01/emg/sub-01_task-mvc_run-1_desc-decomposition_events.tsv").is_file()
+    # a second time is refused with a message, not a traceback
+    assert main(["add-decomposition", str(root), str(units), "--subject", "01", "--task", "mvc", "--run", "1"]) == 1
+    assert "already exists" in capsys.readouterr().err
+    bids_validator(root)
